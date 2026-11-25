@@ -29,7 +29,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
       # Metadata/lockfile resolution only; no Codex native build in this job.
       # The resulting lockfile must be reviewed and committed before exact-source CI.
       - name: Resolve DNS override and targeted advisory fixes
