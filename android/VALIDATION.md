@@ -896,3 +896,12 @@ Release gates still pending:
   Bazel when the network is available.
 - `cargo deny check` / `cargo audit`, Rust compilation and tests, the Android NDK
   build, emulator acceptance and physical-phone sign-in were not run locally.
+
+### Security check follow-up
+
+On candidate `936dcaac2a`, GitHub run 46222881350 passed the standalone DNS
+checks. In run 46222881340 the wrapper checks passed and cargo-deny blocked the
+ARM64 build on cookie 0.18.1 (RUSTSEC-2026-0594), etherparse 0.21.0
+(RUSTSEC-2026-0596), and url 2.5.8 (RUSTSEC-2026-0592). The dependency resolution
+workflow now requests patched versions 0.18.3, 0.21.1, and 2.5.9 respectively.
+The regenerated lockfile and security rerun are pending.
