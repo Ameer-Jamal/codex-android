@@ -126,9 +126,11 @@ jobs:
           stage="$(mktemp -d)"
           trap 'rm -rf "$stage"' EXIT
           cp -R third_party/rama-dns "$stage/rama-dns"
+          # Keep the Android graph's dependency versions while Cargo adds test
+          # dependencies and drops packages outside the standalone workspace.
+          cp codex-rs/Cargo.lock "$stage/rama-dns/Cargo.lock"
           cd "$stage/rama-dns"
-          # Dedicated test lock for this crate only; never the workspace lock.
-          cargo generate-lockfile
+          cargo update --workspace
           # Keep the exact Rama and Hickory pins in the standalone test lock.
           python3 - <<'PY'
           import tomllib
@@ -143,6 +145,7 @@ jobs:
               ('rama-utils', '0.3.0-alpha.4'),
               ('hickory-resolver', '0.26.3'),
               ('hickory-proto', '0.26.3'),
+              ('hickory-net', '0.26.3'),
           ]:
               found = versions.get(name, set())
               assert found == {expected}, f'{name}: expected {expected}, got {sorted(found)}'

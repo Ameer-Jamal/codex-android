@@ -886,8 +886,11 @@ exceptions still require a release-specific decision where applicable.
 
 Release gates still pending:
 
-- Cargo.lock was resolved by hand without Cargo. Run `cargo metadata --locked`
-  (network) and accept only a no-op or reviewed change.
+- GitHub run 46222498612 regenerated Cargo.lock, updating the workspace's
+  `codex-user-input` version to 0.172.0 without changing registry package versions.
+  The artifact's source and SHA-256 were checked. The standalone DNS job now
+  uses the reviewed dependency versions as the starting point for its test
+  lockfile. Native and Android builds must pass with the regenerated lockfile.
 - `MODULE.bazel.lock` crate facts were already out of step with Cargo.lock before
   this merge (zip 9.1.2, lzma-rust2 0.23.0, Hickory 0.26 resolver); regenerate with
   Bazel when the network is available.
