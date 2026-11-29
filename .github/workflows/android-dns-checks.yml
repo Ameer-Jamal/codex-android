@@ -29,7 +29,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
       # Metadata/lockfile resolution only; no Codex native build in this job.
       # The resulting lockfile must be reviewed and committed before exact-source CI.
       - name: Resolve DNS override and targeted advisory fixes
@@ -47,6 +47,9 @@ jobs:
               ("quinn-proto", "0.11."): "0.11.19",  # RUSTSEC-2026-0523 / 0524
               ("quinn-udp", "0.5."): "0.5.16",  # RUSTSEC-2026-0538
               ("quinn-udp", "0.6."): "0.6.3",   # RUSTSEC-2026-0538
+              ("cookie", "0.18."): "0.18.3",    # RUSTSEC-2026-0594
+              ("etherparse", "0.21."): "0.21.1", # RUSTSEC-2026-0596
+              ("url", "2."): "2.5.9",           # RUSTSEC-2026-0592
           }
 
           def version(value):
@@ -126,9 +129,11 @@ jobs:
           stage="$(mktemp -d)"
           trap 'rm -rf "$stage"' EXIT
           cp -R third_party/rama-dns "$stage/rama-dns"
+          # Keep the Android graph's dependency versions while Cargo adds test
+          # dependencies and drops packages outside the standalone workspace.
+          cp codex-rs/Cargo.lock "$stage/rama-dns/Cargo.lock"
           cd "$stage/rama-dns"
-          # Dedicated test lock for this crate only; never the workspace lock.
-          cargo generate-lockfile
+          cargo update --workspace
           # Keep the exact Rama and Hickory pins in the standalone test lock.
           python3 - <<'PY'
           import tomllib
@@ -143,6 +148,7 @@ jobs:
               ('rama-utils', '0.3.0-alpha.4'),
               ('hickory-resolver', '0.26.3'),
               ('hickory-proto', '0.26.3'),
+              ('hickory-net', '0.26.3'),
           ]:
               found = versions.get(name, set())
               assert found == {expected}, f'{name}: expected {expected}, got {sorted(found)}'

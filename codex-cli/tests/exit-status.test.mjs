@@ -15,6 +15,22 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 
+async function installWrapper(directory, executable) {
+  const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
+  const target = `${arch}-${process.platform === "darwin" ? "apple-darwin" : "unknown-linux-musl"}`;
+  const bin = path.join(directory, "vendor", target, "bin");
+  await mkdir(bin, { recursive: true });
+  await symlink(executable, path.join(bin, "codex"));
+  await mkdir(path.join(directory, "bin"));
+  await writeFile(path.join(directory, "package.json"), '{"type":"module"}');
+  const wrapper = path.join(directory, "bin", "codex.js");
+  await copyFile(new URL("../bin/codex.js", import.meta.url), wrapper);
+  return wrapper;
+}
+
+// The Android launcher's second-SIGTERM forwarding is covered by launcher.test.mjs,
+// which runs the Android-only launcher under an emulated android/arm64 platform.
+
 test(
   "the npm wrapper preserves numeric exits and child signals",
   {
@@ -29,23 +45,12 @@ test(
     let child;
     let killTimer;
     try {
-      const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
-      const target = `${arch}-${process.platform === "darwin" ? "apple-darwin" : "unknown-linux-musl"}`;
-      const bin = path.join(directory, "vendor", target, "bin");
-      const home = path.join(directory, "home");
-      await mkdir(bin, { recursive: true });
-      await mkdir(home);
-      await mkdir(path.join(directory, "bin"));
-      await writeFile(
-        path.join(directory, "package.json"),
-        '{"type":"module"}',
-      );
-      const wrapper = path.join(directory, "bin", "codex.js");
-      await copyFile(new URL("../bin/codex.js", import.meta.url), wrapper);
-      await symlink(
+      const wrapper = await installWrapper(
+        directory,
         path.resolve(process.env.CODEX_TEST_BINARY),
-        path.join(bin, "codex"),
       );
+      const home = path.join(directory, "home");
+      await mkdir(home);
       const env = { ...process.env, CODEX_HOME: home, CODEX_SQLITE_HOME: home };
 
       // A normal CLI argument error must retain its numeric exit status.

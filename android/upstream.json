@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/openai/codex",
-  "tag": "rust-v0.170.0",
-  "commit": "29eb79e9866b3262a777fdf8195c1b9e63684c91",
+  "tag": "rust-v0.172.0",
+  "commit": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
   "verification": "Fetched release tag from the official upstream Git remote; source is identified by the peeled Git commit."
 }

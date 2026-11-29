@@ -85,14 +85,14 @@ child.on("error", (error) => {
   console.error(`Unable to start Codex: ${error.message}`);
   process.exit(1);
 });
+// Keep forwarding signals until the child exits so a second signal can
+// interrupt a graceful shutdown.
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.on(signal, () => {
-    if (!child.killed) {
-      try {
-        child.kill(signal);
-      } catch {
-        // The child may have exited between checking and forwarding.
-      }
+    try {
+      child.kill(signal);
+    } catch {
+      // The child may have exited between receiving and forwarding.
     }
   });
 }

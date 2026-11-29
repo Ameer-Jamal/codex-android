@@ -845,3 +845,63 @@ the affected dependency paths and removal conditions. DNS tests passed in
 GitHub run 44467476154. The previous Android build stopped at the two maintenance
 notices in run 44467476235. Android build, emulator and physical-phone fresh
 sign-in acceptance remain release gates.
+
+## Upstream 0.172.0 candidate — preparation only, November 28, 2026
+
+Prepared `0.172.0-android.1` from official stable `rust-v0.172.0` (peeled commit
+`3d86e43b075adeba2193ec5c22ac92f55afd82e6`, checked against the local annotated tag)
+by resolving the materialized merge tree `dc5d07057e` onto `main` at
+`5b6aeca6e4a54fa53ae120a874d9736733557c11`. The coordinator reports that the version is
+unused on npm as of the initial preparation.
+
+Merge conflicts: the five upstream release/V8 workflows (`rust-release*.yml`,
+`rusty-v8-release.yml`, `v8-canary.yml`) remain removed and `postmerge-ci` no longer
+calls `v8-canary`. The workspace version is 0.172.0. The launcher keeps the Android
+launcher behavior and takes upstream's repeated-signal forwarding. Upstream's
+desktop-layout second-SIGTERM test is ported to the Android launcher fixture.
+`apply_patch` keeps the single-copy sandbox-denial classifier and passes it
+upstream's selected local backend. The MCP OAuth store lock keeps
+`codex_keyring_store::file_lock` for the new `Exclusive(operation)` mode. The
+Bedrock catalog test and two TUI layout snapshots take upstream, and fork version
+literals move to 0.172.0.
+
+Android OS API review: upstream's new configured-provider sign-in lock
+(`login/src/oauth_session_storage.rs`) used raw `File::try_lock`, which returns
+Unsupported on Android. It now uses `codex_keyring_store::file_lock`.
+`check_file_locks.py` passes. The `target_os = "android"` and `file_lock::` sites
+match the previous fork file for file.
+
+Dependencies: Cargo.lock keeps the fork's Hickory 0.26.3 (single version through
+the patched `rama-dns`), zstd 0.13.4/zstd-safe 7.4.0, zip 9.1.2/lzma-rust2 0.23.0,
+rtc 0.21.1, tar 0.4.46 and tokio 1.53.3. Upstream's new crates (smoltcp, managed,
+etherparse, spiffe, ureq, compression-codecs, …) now point at the fork's zstd.
+Upstream-only zstd 0.13.3, zstd-safe 7.2.4 and Hickory 0.25 entries are not
+present. Upstream's new hickory/zstd advisory exceptions were not imported into
+`deny.toml`. Upstream now removes quick-xml 0.39.4, so the RUSTSEC-2026-0194/0195
+exceptions may be unnecessary and could be removed in a follow-up.
+
+The coordinator resolved the remaining `codex-rs/.cargo/audit.toml` conflict
+using the previous fork list. No new advisory exceptions were added. Existing
+exceptions still require a release-specific decision where applicable.
+
+Release gates still pending:
+
+- GitHub run 46222498612 regenerated Cargo.lock, updating the workspace's
+  `codex-user-input` version to 0.172.0 without changing registry package versions.
+  The artifact's source and SHA-256 were checked. The standalone DNS job now
+  uses the reviewed dependency versions as the starting point for its test
+  lockfile. Native and Android builds must pass with the regenerated lockfile.
+- `MODULE.bazel.lock` crate facts were already out of step with Cargo.lock before
+  this merge (zip 9.1.2, lzma-rust2 0.23.0, Hickory 0.26 resolver); regenerate with
+  Bazel when the network is available.
+- `cargo deny check` / `cargo audit`, Rust compilation and tests, the Android NDK
+  build, emulator acceptance and physical-phone sign-in were not run locally.
+
+### Security check follow-up
+
+On candidate `936dcaac2a`, GitHub run 46222881350 passed the standalone DNS
+checks. In run 46222881340 the wrapper checks passed and cargo-deny blocked the
+ARM64 build on cookie 0.18.1 (RUSTSEC-2026-0594), etherparse 0.21.0
+(RUSTSEC-2026-0596), and url 2.5.8 (RUSTSEC-2026-0592). The dependency resolution
+workflow now requests patched versions 0.18.3, 0.21.1, and 2.5.9 respectively.
+The regenerated lockfile and security rerun are pending.

@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -132,6 +133,42 @@ test(
     });
     child.kill("SIGTERM");
     assert.deepEqual(await exited, { code: null, signal: "SIGTERM" });
+  },
+);
+
+test(
+  "launcher forwards a second SIGTERM to a running child",
+  { timeout: 10000 },
+  async (t) => {
+    const { root, launcher } = fixture(
+      t,
+      `let signals = 0;
+       process.on("SIGTERM", () => {
+         if (++signals === 2) process.exit(17);
+         console.log("received first SIGTERM");
+       });
+       setTimeout(() => process.exit(1), 5000);
+       console.log("ready");`,
+    );
+    const child = spawn(
+      process.execPath,
+      ["--import", androidPlatform, launcher],
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, CODEX_HOME: path.join(root, "home") },
+      },
+    );
+    t.after(() => {
+      if (child.exitCode === null && child.signalCode === null)
+        child.kill("SIGKILL");
+    });
+    const exited = new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", (code, signal) => resolve({ code, signal }));
+    });
+    const acknowledgements = createInterface({ input: child.stdout });
+    acknowledgements.on("line", () => child.kill("SIGTERM"));
+    assert.deepEqual(await exited, { code: 17, signal: null });
   },
 );
 

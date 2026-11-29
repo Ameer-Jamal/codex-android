@@ -12,7 +12,7 @@ Real-device testing is still in progress. This is a community project based on
 [OpenAI Codex](https://github.com/openai/codex), independently maintained and not
 affiliated with OpenAI.
 
-This release bundles [Codex 0.170.0](https://github.com/openai/codex/releases/tag/rust-v0.170.0)
+This release bundles [Codex 0.172.0](https://github.com/openai/codex/releases/tag/rust-v0.172.0)
 with the Android setup and diagnostics commands. Upstream releases are imported
 and tested before publishing an Android update; installed packages update when
 you run `npm i -g codex-android`.
@@ -136,9 +136,9 @@ data remains in that directory; remove it separately only if you want to erase i
 ## Troubleshooting and limitations
 
 - **Known upstream dependency risks:** this early-access release retains
-  crypto-bigint 0.5.5, affected by a timing-side-channel advisory, and upstream's
-  hickory-proto 0.25.2 and pin-utils 0.1.0 advisories. They are not fixed. See the
-  [dependency security review](android/SECURITY-REVIEW-0.170.0.md).
+  crypto-bigint 0.5.5, which has a timing side-channel advisory. The dependency
+  policy also records maintenance notices for chrono and pin-utils. See the
+  [Android validation record](android/VALIDATION.md) for release-specific evidence.
 
 - **Unsupported platform:** install from inside ARM64 Termux, with Node.js 22+.
 - **Permission or storage errors:** keep projects in `~/`, rather than shared
