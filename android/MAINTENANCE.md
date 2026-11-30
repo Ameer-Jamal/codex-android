@@ -121,10 +121,30 @@ credentials; no npm secret or per-release browser approval is needed.
 
 The publication workflow verifies the exact successful main build, package files
 and checksum, then requires a successful `android/emulator-api37` commit status
-whose checksum prefix matches the artifact. It publishes to npm, verifies the
+whose full SHA-256 matches the artifact. It publishes to npm, verifies the
 public registry tarball in the cloud, and creates a GitHub prerelease with the
 identical package and checksum. A failed registry mirror can be retried with the
 separate asset workflow without republishing npm. Every release needs a new version.
+
+Two release gates fail closed before the npm OIDC upload; both are implemented
+in `android/release_gates.py` and covered by `android/test_release_gates.py`:
+
+1. **Scoped native checks.** An independent `native-gate` job, with only
+   `contents: read` and `actions: read`, must pass before the `publish` job (the
+   only job that can request an `id-token`) starts. It requires the newest
+   `android-native-checks.yml` run for this repository's `main` branch at exactly
+   `GITHUB_SHA` (push or dispatch, never a pull-request or merge-ref run, never
+   another commit) to have succeeded, including its `scoped-native` job. A
+   missing, failed, cancelled, in-progress or wrong-source run blocks
+   publication; wait for the main push run or dispatch it on main.
+2. **Fresh-install and real-upgrade emulator acceptance.** Immediately before
+   `npm publish`, the `android/emulator-api37` status must read
+   `Emulator passed; SHA256 <full digest>; upgrade from <baseline>`, where the
+   digest is this artifact's and the baseline is npm's **current** `latest`
+   and older than the candidate. If `latest` moved after the emulator run, or
+   the status predates the upgrade test, publication fails; rerun
+   `bash android/release.sh test BUILD_RUN_ID` and dispatch again. The gate
+   reads only registry metadata; it downloads no package.
 
 Local builds remain available with `bash android/build.sh`; publish only the
 complete generated tarball, never the source-only `codex-cli/` directory.
@@ -288,6 +308,25 @@ helper with code mode explicitly enabled for its fixture. Its disposable
 project explicitly uses full access; it does not certify sandbox enforcement or
 interactive approval prompts. Tests run through the real Termux terminal, not as ADB's shell user.
 
+With `--upgrade-from VERSION` (requires `--package`; the pipeline always passes
+it), a real upgrade runs after those fresh-install and reinstall checks, so their
+clean setup is unaffected. The exact, older baseline is installed from the
+public npm registry into an isolated npm prefix and `HOME` inside the test
+directory. `runtime-e2e.cjs seed` then uses the baseline itself to write an
+identifiable setting (`model = "codex-android-upgrade-sentinel"` and the file
+credential store) in the launcher's default `~/.codex-android`, save a synthetic
+API key through native login, and persist a session from a mock-backed turn.
+The candidate is installed from the loopback registry over the baseline
+**without uninstalling**. The suite checks the installed version, launcher path,
+lifecycle hooks and doctor package version; `runtime-e2e.cjs verify` checks that
+settings and credential files are unchanged, `login status` succeeds through the
+persisted store setting, and resuming the seeded session sends the persisted
+model, the synthetic key and the baseline's history to the fixture. The runner
+fails unless the report contains the matching
+`PASS: real upgrade codex-android@BASELINE -> codex-android@CANDIDATE` line.
+Only the loopback fixture receives the synthetic key; no live model request
+or real credential is used.
+
 Use `--headless` to run without a window; the pipeline command sets this automatically.
 The SDK path can be overridden with `--sdk`; both `emulator` and this Mac's
 `emulator-2` directory are supported. Missing SDK tools/system images produce a
@@ -301,8 +340,8 @@ reports on failure, and stops Termux on completion/timeout. An emulator started 
 the runner is shut down afterward unless `--keep-emulator` is passed; an already
 running test emulator stays open. Exit 0 means all automatic checks passed; nonzero
 means setup or tests failed. Authenticated agent execution, interactive terminal,
-upgrade migration, Android/OEM lifecycle and physical-phone acceptance remain
-separate checks.
+upgrades across more than one release, Android/OEM lifecycle and physical-phone
+acceptance remain separate checks.
 
 The command can also be a CI job: nonzero exit status fails the job, and the
 reports directory can be uploaded as an artifact. For pre-publication checks,
@@ -327,9 +366,14 @@ the candidate, so no manual version substitution is needed.
 
 This command uses your existing `gh` login, verifies the run is a successful
 Android workflow on this repository's main branch, downloads its candidate and
-checks the SHA-256 sidecar. It runs the clean Android 17 suite without an emulator window and posts
+checks the SHA-256 sidecar. It resolves npm's current `latest` on the Mac
+(metadata only), requires it to be an exact release older than the candidate,
+and passes it as the upgrade baseline. It runs the clean Android 17 suite plus
+the real upgrade without an emulator window and posts
 `android/emulator-api37` as pending, success, failure or error on the **built
-commit**, visible alongside its pipeline checks. The exact source, checksum and
+commit**, visible alongside its pipeline checks. The success description names
+the full artifact SHA-256 and the baseline. The exact source, checksum,
+candidate version, baseline version, baseline registry integrity and source, and
 result are saved with the full local reports under
 `~/.codex/codex-android-release/emulator/pipeline-RUN_ID-api37/`. The status links
 to the source build; full emulator logs remain on the Mac.
@@ -349,6 +393,14 @@ repeatedly downloading/testing an unchanged build. Your Mac must be awake, have
 the SDK image installed and have an authenticated `gh` session.
 
 ## Scoped upstream native checks
+
+`android-native-checks.yml` runs its `scoped-native` job on every pull request
+targeting `main`, on every `main` push and on manual dispatch. It has no path
+filters on purpose: `scoped-native` is a required pull-request context, and a
+filtered-out run would never report it. Each main commit gets its own
+concurrency group, so a later push does not cancel the run that publication
+needs; superseded pull-request runs are still cancelled. Keep the job name
+unchanged, because the branch rule and `android/release_gates.py` both use it.
 
 Before scoped MCP tests, rebuild the current fixture rather than reusing an
 executable from an older checkout:

@@ -9,6 +9,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from emulator_registry import read_manifest
+from emulator_version import check_upgrade_baseline, resolve_latest
+from release_gates import acceptance_description
+
 REPO = "Ameer-Jamal/codex-android"
 
 
@@ -44,6 +48,13 @@ def verify_archive(directory):
     if actual != expected:
         raise ValueError("Candidate checksum does not match the build's sidecar")
     return archive, actual
+
+
+def resolve_baseline(candidate_version):
+    """Pin npm's current `latest` as the upgrade baseline; metadata only."""
+    latest = resolve_latest()
+    check_upgrade_baseline(latest["version"], candidate_version)
+    return latest
 
 
 def main():
@@ -94,6 +105,11 @@ def main():
             text=True,
         ).stdout.strip()
     )
+    if not args.no_status and (harness_source != build["head_sha"] or harness_dirty):
+        raise ValueError(
+            "Publishing emulator acceptance requires a clean harness at the build's exact commit; "
+            "check out that commit or use --no-status for a local rehearsal"
+        )
     context = f"android/emulator-api{args.api}"
     endpoint = f"repos/{REPO}/statuses/{build['head_sha']}"
 
@@ -134,6 +150,14 @@ def main():
                 scratch,
             )
             archive, digest = verify_archive(Path(scratch))
+            version = read_manifest(archive)["version"]
+            baseline = resolve_baseline(version)
+            print(
+                f"Candidate codex-android@{version} SHA-256 {digest} from "
+                f"{build['head_sha']}; upgrade baseline "
+                f"codex-android@{baseline['version']} ({baseline['source']})",
+                flush=True,
+            )
             result = subprocess.run(
                 [
                     sys.executable,
@@ -147,6 +171,8 @@ def main():
                     str(args.sdk),
                     "--reports",
                     str(reports),
+                    "--upgrade-from",
+                    baseline["version"],
                 ],
                 check=False,
             )
@@ -156,13 +182,19 @@ def main():
                 "harness_source": harness_source,
                 "harness_dirty": harness_dirty,
                 "sha256": digest,
+                "version": version,
+                "baseline": baseline["version"],
+                "baseline_integrity": baseline["integrity"],
+                "baseline_source": baseline["source"],
                 "api": args.api,
                 "exit_code": result.returncode,
             }
             (reports / "result.json").write_text(json.dumps(record, indent=2) + "\n")
             status(
                 "success" if result.returncode == 0 else "failure",
-                f"Emulator {'passed' if result.returncode == 0 else 'failed'}; SHA256 {digest[:16]}",
+                acceptance_description(
+                    result.returncode == 0, digest, baseline["version"]
+                ),
             )
             print(f"Pipeline report: {reports}")
             return result.returncode

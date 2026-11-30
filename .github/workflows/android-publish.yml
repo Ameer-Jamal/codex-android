@@ -16,7 +16,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Independent fail-closed gate: the publishing job, which alone can mint an
+  # npm OIDC token, does not start unless scoped native checks succeeded on this
+  # repository's main branch at exactly this commit.
+  native-gate:
+    if: github.repository == 'Ameer-Jamal/codex-android' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Require scoped native checks for this exact main commit
+        run: python3 android/release_gates.py native --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+
   publish:
+    needs: native-gate
     if: github.repository == 'Ameer-Jamal/codex-android' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
@@ -78,21 +97,15 @@ jobs:
           with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as output:
               output.write(f'Package: `codex-android@{version}`\n\nSHA-256: `{digest}`\n')
           PY
-      - name: Require emulator acceptance of this artifact
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api "repos/$GH_REPO/commits/$GITHUB_SHA/status" > "$RUNNER_TEMP/status.json"
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          statuses = json.loads((Path(os.environ['RUNNER_TEMP']) / 'status.json').read_text())['statuses']
-          acceptance = next((s for s in statuses if s['context'] == 'android/emulator-api37'), None)
-          assert acceptance and acceptance['state'] == 'success', 'Exact source needs Android 17 emulator acceptance'
-          assert acceptance['description'] == 'Emulator passed; SHA256 ' + os.environ['PACKAGE_SHA256'][:16], 'Emulator must test this artifact'
-          PY
       - name: Install npm with trusted publishing support
         run: npm install --global npm@11.21.0 --ignore-scripts
+      # Checked last, immediately before upload: the status must name this exact
+      # artifact digest and an upgrade baseline that is still npm `latest`. If
+      # `latest` moved since the emulator run, this fails; retest and redispatch.
+      - name: Require emulator fresh-install and upgrade acceptance of this artifact
+        run: |
+          python3 android/release_gates.py acceptance --repo "$GH_REPO" --sha "$GITHUB_SHA" \
+            --sha256 "$PACKAGE_SHA256" --version "$PACKAGE_VERSION"
       - name: Publish through npm trusted publishing
         run: npm publish "$PACKAGE_ARCHIVE" --access public --tag latest --ignore-scripts
       - name: Verify public registry artifact and attach GitHub release

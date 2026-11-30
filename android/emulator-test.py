@@ -16,9 +16,23 @@ from emulator_support import (
     run,
     wait_for_termux,
 )
-from emulator_version import resolve_version
+from emulator_version import check_upgrade_baseline, resolve_version
 
 REMOTE = "/data/data/com.termux/files/home/codex-android-tests"
+
+
+def upgrade_passed(report, baseline, candidate):
+    """Require the suite's own upgrade evidence when an upgrade was requested."""
+    if not baseline:
+        return True
+    lines = report.splitlines()
+    return (
+        f"UPGRADE_BASELINE={baseline}" in lines
+        and f"UPGRADE_CANDIDATE={candidate}" in lines
+        and f"PASS: real upgrade codex-android@{baseline} -> codex-android@{candidate} without uninstall"
+        in lines
+        and "SUITE_EXIT=0" in lines
+    )
 
 
 def execute(args, adb):
@@ -110,10 +124,11 @@ def execute(args, adb):
             )
             source = f" {registry.url}"
         acknowledge_terminal_probe(adb, args.serial, remote)
+        upgrade = f" {args.upgrade_from}" if args.upgrade_from else ""
         dispatch(
             adb,
             args.serial,
-            f"bash {remote}/emulator-suite.sh {args.version} {remote} {args.npm_version}{source}",
+            f"bash {remote}/emulator-suite.sh {args.version} {remote} {args.npm_version}{source}{upgrade}",
         )
         launched_suite = True
         print("Running unattended inside Termux; no live model requests...", flush=True)
@@ -160,6 +175,11 @@ def execute(args, adb):
                     ).stdout
                 )
                 code = int(status.stdout.strip())
+                if code == 0 and not upgrade_passed(
+                    report.read_text(), args.upgrade_from, args.version
+                ):
+                    print("FAIL: suite exited 0 without upgrade evidence")
+                    code = 1
                 print(f"{'PASS' if code == 0 else 'FAIL'}: {report}")
                 return 0 if code == 0 else 1
             time.sleep(5)
@@ -261,6 +281,12 @@ def main():
         help="Built candidate .tgz to test before npm publication",
     )
     parser.add_argument(
+        "--upgrade-from",
+        metavar="VERSION",
+        help="Also install this exact older published release from the public "
+        "registry, seed synthetic state and upgrade it to --package in place",
+    )
+    parser.add_argument(
         "--reuse", action="store_true", help="Reuse Termux instead of clean install"
     )
     parser.add_argument("--keep-emulator", action="store_true")
@@ -283,6 +309,11 @@ def main():
         parser.error(
             "Supply an exact Android release version, not latest or shell arguments"
         )
+    if args.upgrade_from is not None:
+        if not re.fullmatch(r"\d+\.\d+\.\d+-android\.\d+", args.upgrade_from):
+            parser.error("Supply an exact Android release version to upgrade from")
+        if args.package is None:
+            parser.error("--upgrade-from requires the --package candidate")
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.npm_version):
         parser.error("Supply an exact numeric npm version")
     if (
@@ -301,7 +332,14 @@ def main():
     if not adb.is_file():
         parser.error(f"ADB missing: {adb}")
     args.version = resolve_version(args.version, args.package)
+    if args.upgrade_from:
+        check_upgrade_baseline(args.upgrade_from, args.version)
     print(f"Testing codex-android@{args.version}", flush=True)
+    if args.upgrade_from:
+        print(
+            f"Upgrade baseline: codex-android@{args.upgrade_from} (public npm registry)",
+            flush=True,
+        )
     args.reports.mkdir(parents=True, exist_ok=True)
     lock_dir = Path.home() / ".codex/codex-android-release/emulator/locks"
     lock_dir.mkdir(parents=True, exist_ok=True)

@@ -46,7 +46,7 @@ class CandidateRegistryTests(unittest.TestCase):
     def test_candidate_version_is_detected_without_registry_access(self):
         from unittest.mock import patch
 
-        with patch("emulator_version.urllib.request.urlopen") as request:
+        with patch("emulator_version.subprocess.check_output") as request:
             self.assertEqual(resolve_version(archive=self.archive), self.version)
             request.assert_not_called()
 
