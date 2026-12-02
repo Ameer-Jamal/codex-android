@@ -85,6 +85,68 @@ class EmulatorGuardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.log.exists())
 
+    def candidate(self, version):
+        import io
+        import json
+        import tarfile
+
+        archive = self.root / f"codex-android-{version}.tgz"
+        manifest = json.dumps({"name": "codex-android", "version": version}).encode()
+        with tarfile.open(archive, "w:gz") as package:
+            item = tarfile.TarInfo("package/package.json")
+            item.size = len(manifest)
+            package.addfile(item, io.BytesIO(manifest))
+        return archive
+
+    def test_upgrade_requires_a_candidate_package_without_adb_calls(self):
+        result = self.invoke("0.172.0-android.1", "--upgrade-from", "0.170.0-android.2")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("requires the --package", result.stderr)
+        self.assertFalse(self.log.exists())
+
+    def test_invalid_upgrade_baseline_is_rejected_without_adb_calls(self):
+        archive = self.candidate("0.172.0-android.1")
+        for baseline in ["latest", "0.170.0-android.2;bad"]:
+            with self.subTest(baseline=baseline):
+                result = self.invoke(
+                    "--package", str(archive), "--upgrade-from", baseline
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(self.log.exists())
+
+    def test_upgrade_baseline_must_be_older_than_candidate_without_adb_calls(self):
+        archive = self.candidate("0.172.0-android.1")
+        for baseline in ["0.172.0-android.1", "0.172.0-android.2"]:
+            with self.subTest(baseline=baseline):
+                result = self.invoke(
+                    "--package", str(archive), "--upgrade-from", baseline
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("must be older", result.stdout)
+                self.assertFalse(self.log.exists())
+
+    def test_upgrade_evidence_is_required_from_the_suite_report(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("emulator_driver", SCRIPT)
+        driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(driver)
+        old, new = "0.170.0-android.2", "0.172.0-android.1"
+        report = (
+            f"UPGRADE_BASELINE={old}\nUPGRADE_CANDIDATE={new}\n"
+            f"PASS: real upgrade codex-android@{old} -> codex-android@{new} without uninstall\n"
+            "\nSUITE_EXIT=0\n"
+        )
+        self.assertTrue(driver.upgrade_passed(report, old, new))
+        self.assertTrue(driver.upgrade_passed("SUITE_EXIT=0\n", None, new))
+        self.assertFalse(driver.upgrade_passed("SUITE_EXIT=0\n", old, new))
+        self.assertFalse(
+            driver.upgrade_passed(report.replace(old, "0.169.0-android.1"), old, new)
+        )
+        self.assertFalse(
+            driver.upgrade_passed(report.replace("SUITE_EXIT=0", "SUITE_EXIT=1"), old, new)
+        )
+
 
 class EmulatorSetupTests(unittest.TestCase):
     def test_diagnostic_timeout_still_stops_owned_emulator(self):

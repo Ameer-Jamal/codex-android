@@ -1,22 +1,28 @@
 name: Android compatibility native checks
 
+# `scoped-native` is a required check and a publication gate. Do not add path
+# filters: a filtered-out pull request never reports the required context, and
+# android-publish.yml requires a successful main-branch run at the exact commit.
 on:
   pull_request:
-    paths:
-      - "codex-rs/**"
-      - "codex-cli/**"
-      - "third_party/v8/**"
-      - ".github/workflows/android-native-checks.yml"
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-native-${{ github.ref }}
-  cancel-in-progress: true
+  # Superseded pull-request runs may be cancelled. Main and dispatch runs are
+  # grouped per commit, so a later push never cancels or drops a pending run
+  # for a commit that may be published.
+  group: android-native-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Keep this job ID/name unchanged: it is the required status context and the
+  # job verified by android/release_gates.py.
   scoped-native:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
