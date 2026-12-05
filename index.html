@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex CLI on Android with Termux | codex-android</title>
+  <meta name="description" content="Install Codex CLI in Termux on ARM64 Android with codex-android. Watch the npm install on an Android emulator and follow the setup steps.">
+  <link rel="canonical" href="https://ameer-jamal.github.io/codex-android/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Run Codex CLI on Android with Termux">
+  <meta property="og:description" content="A native ARM64 build of OpenAI Codex CLI for Termux. See the install and first launch on Android.">
+  <meta property="og:url" content="https://ameer-jamal.github.io/codex-android/">
+  <meta property="og:image" content="https://ameer-jamal.github.io/codex-android/codex-android-demo.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar wrap">
+    <a class="wordmark" href="./">codex-android</a>
+    <nav aria-label="Project">
+      <a href="https://github.com/Ameer-Jamal/codex-android">GitHub</a>
+      <a href="https://www.npmjs.com/package/codex-android">npm</a>
+    </nav>
+  </header>
+  <main class="wrap layout">
+    <div>
+      <h1>Run Codex CLI on Android with Termux</h1>
+      <p class="intro">Ask questions about your code, edit files, and run commands from your Android terminal. <code>codex-android</code> is a community build of OpenAI Codex CLI for ARM64 devices.</p>
+      <p class="requirements">Early access · Android 10+ · ARM64 · Node.js 22+</p>
+      <p class="jump"><a href="#demo">Watch the 26-second emulator demo</a></p>
+
+      <section aria-labelledby="install">
+        <h2 id="install">Install in Termux</h2>
+        <p>Install <a href="https://github.com/termux/termux-app#installation">Termux</a> and run these commands in its terminal.</p>
+        <pre><code>pkg update &amp;&amp; pkg upgrade
+pkg install nodejs-lts
+npm install -g codex-android@latest
+codex</code></pre>
+        <p>Follow the sign-in prompt. Keep your projects under the Termux home directory and allow at least 1 GB of free space for installation.</p>
+      </section>
+
+      <section aria-labelledby="help">
+        <h2 id="help">Check your setup</h2>
+        <p>Run <code>codex-android doctor</code> for an environment check. See the <a href="https://github.com/Ameer-Jamal/codex-android#troubleshooting-and-limitations">troubleshooting guide</a> for current early-access limitations.</p>
+        <p><a href="https://github.com/Ameer-Jamal/codex-android/issues/new">Report an issue</a> with your Android version, device model, Termux version, and the result of <code>codex-android doctor</code>.</p>
+      </section>
+    </div>
+
+    <figure id="demo">
+      <video controls playsinline preload="none" poster="codex-android-demo.png" aria-label="Codex CLI npm install, terminal startup, and diagnostics on the Android 14 ARM64 emulator">
+        <source src="codex-android-demo.mp4" type="video/mp4">
+        <track kind="captions" src="demo.vtt" srclang="en" label="English">
+        <a href="codex-android-demo.mp4">Download the demo</a>
+      </video>
+      <figcaption>Android 14 ARM64 emulator running Termux. The demo shows the public npm package, startup, and setup diagnostics. The download wait was shortened.</figcaption>
+    </figure>
+  </main>
+  <footer class="wrap">Independently maintained. Unaffiliated with OpenAI.</footer>
+</body>
+</html>

@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.750
+Android 14 ARM64 emulator running Termux.
+Install the public package with npm.
+
+00:00:07.000 --> 00:00:11.500
+Download wait shortened.
+npm reports that it added the package in 54 seconds.
+
+00:00:11.500 --> 00:00:16.000
+codex --version reports Codex CLI 0.172.0.
+
+00:00:16.000 --> 00:00:22.500
+codex-android doctor confirms the package, native runtime,
+and Android/ARM64 environment. Shared storage is unset.
+
+00:00:22.500 --> 00:00:26.000
+The native CLI opens its sign-in screen.
