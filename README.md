@@ -2,10 +2,13 @@
   <img src="https://raw.githubusercontent.com/Ameer-Jamal/codex-android/main/assets/icon.png" width="112" alt="Codex for Android icon" />
 </p>
 
-# Codex for Android
+# Codex CLI for Android (Termux)
 
-Bring OpenAI Codex to your Android terminal. Ask questions about your code, make
-changes, and run commands in your projects, right from Termux.
+Run OpenAI Codex CLI natively in Termux on ARM64 Android. Ask questions about
+your code, edit files, and run commands from your Android terminal.
+
+[Install guide and 26-second emulator demo](https://ameer-jamal.github.io/codex-android/) ·
+[npm package](https://www.npmjs.com/package/codex-android)
 
 **Early access:** available for ARM64 devices running Android 10 or newer.
 Real-device testing is still in progress. This is a community project based on
@@ -25,7 +28,7 @@ commands inside it. Use Termux's private home directory for your projects.
 ```sh
 pkg update && pkg upgrade
 pkg install nodejs-lts
-npm i -g codex-android
+npm i -g codex-android@latest
 codex
 ```
 
