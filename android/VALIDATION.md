@@ -961,7 +961,12 @@ workspace from the official lockfile seed with the existing targeted updates.
 The resolved graph uses the local Rama DNS adapter with Hickory 0.26.3,
 etherparse 0.21.1, and the existing V8 152.2.0 Android artifact pin.
 
-The native, security, Android ARM64 and exact-package emulator results are
-pending. This candidate has no physical-device or live sign-in evidence.
+On candidate `f77dd23f65`, the scoped native and DNS jobs passed. The
+security job reported RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+RUSTSEC-2026-0659 in serde_json, and RUSTSEC-2026-0661 in aws-smithy-json.
+The follow-up resolves serde_json 1.0.157 and aws-smithy-json 0.62.7
+through aws-config 1.8.13 and its compatible SDK dependencies. No new
+advisory exceptions were added. The updated candidate requires fresh CI and
+exact-package emulator results. This candidate has no physical-device or live sign-in evidence.
 The inherited crypto-bigint advisory requires a release decision for this
 candidate.
