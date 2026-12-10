@@ -4,7 +4,6 @@ use crate::environment_selection::EnvironmentConfigOrigin;
 use crate::sandboxing::SandboxPermissions;
 use crate::tools::sandboxing::SandboxAttempt;
 use crate::tools::sandboxing::sandbox_override_for_first_attempt;
-use crate::tools::sandboxing::unsandboxed_execution_allowed;
 use codex_protocol::config_types::WindowsSandboxLevel;
 use codex_protocol::exec_output::ExecToolCallOutput;
 use codex_protocol::exec_output::StreamOutput;
@@ -51,6 +50,7 @@ fn test_turn_environment(environment_id: &str) -> crate::session::turn_context::
                 ),
                 shell_environment_policy: Default::default(),
                 exec_policy: None,
+                plugins: Default::default(),
                 mcp_policy: None,
                 network_policy: None,
                 selected_capability_roots: Vec::new(),
@@ -193,9 +193,10 @@ async fn approval_keys_include_environment_id() {
 }
 
 #[tokio::test]
-async fn sandbox_cwd_uses_patch_action_cwd() {
+async fn sandbox_cwd_uses_environment_cwd() {
     let runtime = ApplyPatchRuntime::new();
     let path = std::env::temp_dir()
+        .join("nested")
         .join("apply-patch-runtime-sandbox-cwd.txt")
         .abs();
     let req = ApplyPatchRequest {
@@ -214,7 +215,7 @@ async fn sandbox_cwd_uses_patch_action_cwd() {
         permissions_preapproved: false,
     };
 
-    assert_eq!(runtime.sandbox_cwd(&req), Some(&req.action.cwd));
+    assert_eq!(runtime.sandbox_cwd(&req), Some(req.turn_environment.cwd()));
 }
 
 #[tokio::test]
@@ -413,14 +414,14 @@ async fn approved_apply_patch_on_sandboxless_platform_executes_without_fs_sandbo
     let permissions = PermissionProfile::read_only();
     let file_system_sandbox_policy = permissions.file_system_sandbox_policy();
     assert!(
-        unsandboxed_execution_allowed(&file_system_sandbox_policy),
+        !file_system_sandbox_policy.has_denied_read_restrictions(),
         "premise: read-only policy has no denied reads, unsandboxed execution is allowed"
     );
 
     let sandbox_override = sandbox_override_for_first_attempt(
         SandboxPermissions::UseDefault,
         &req.exec_approval_requirement,
-        &file_system_sandbox_policy,
+        file_system_sandbox_policy.has_denied_read_restrictions(),
         /*sandbox_unavailable_by_construction*/ true,
         /*already_approved*/ true,
     );
@@ -545,7 +546,7 @@ fn unapproved_apply_patch_on_sandboxless_platform_still_gets_no_bypass() {
     let permissions = PermissionProfile::read_only();
     let file_system_sandbox_policy = permissions.file_system_sandbox_policy();
     assert!(
-        unsandboxed_execution_allowed(&file_system_sandbox_policy),
+        !file_system_sandbox_policy.has_denied_read_restrictions(),
         "premise: read-only policy has no denied reads"
     );
 
@@ -555,7 +556,7 @@ fn unapproved_apply_patch_on_sandboxless_platform_still_gets_no_bypass() {
             reason: None,
             proposed_execpolicy_amendment: None,
         },
-        &file_system_sandbox_policy,
+        file_system_sandbox_policy.has_denied_read_restrictions(),
         /*sandbox_unavailable_by_construction*/ true,
         /*already_approved*/ false,
     );

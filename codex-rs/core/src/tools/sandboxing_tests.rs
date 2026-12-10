@@ -170,9 +170,9 @@ fn additional_permissions_allow_bypass_sandbox_first_attempt_when_execpolicy_ski
                 bypass_sandbox: true,
                 proposed_execpolicy_amendment: None,
             },
-            &FileSystemSandboxPolicy::default(),
+            /*has_denied_reads*/ false,
             /*sandbox_unavailable_by_construction*/ false,
-            /*already_approved*/ true,
+            /*already_approved*/ false,
         ),
         SandboxOverride::BypassSandboxFirstAttempt
     );
@@ -187,7 +187,7 @@ fn guardian_bypasses_sandbox_for_explicit_escalation_on_first_attempt() {
                 bypass_sandbox: false,
                 proposed_execpolicy_amendment: None,
             },
-            &FileSystemSandboxPolicy::default(),
+            /*has_denied_reads*/ false,
             /*sandbox_unavailable_by_construction*/ false,
             /*already_approved*/ true,
         ),
@@ -204,6 +204,7 @@ fn deny_read_preserves_the_sandbox_for_explicit_escalation_and_blocks_policy_byp
         access: FileSystemAccessMode::Deny,
         missing_path_behavior: None,
     }]);
+    let has_denied_reads = file_system_policy.has_denied_read_restrictions();
 
     assert_eq!(
         sandbox_override_for_first_attempt(
@@ -212,14 +213,13 @@ fn deny_read_preserves_the_sandbox_for_explicit_escalation_and_blocks_policy_byp
                 bypass_sandbox: false,
                 proposed_execpolicy_amendment: None,
             },
-            &file_system_policy,
+            has_denied_reads,
             /*sandbox_unavailable_by_construction*/ false,
             /*already_approved*/ true,
         ),
         SandboxOverride::EscalatedSandboxWithRestrictions,
         "explicit escalation must widen the first attempt without dropping the sandbox",
     );
-    assert!(!unsandboxed_execution_allowed(&file_system_policy));
     assert!(matches!(
         ensure_native_sandbox(SandboxOverride::EscalatedSandboxWithRestrictions, SandboxType::None),
         Err(ToolError::Rejected(reason)) if reason.contains("requires an available filesystem sandbox"),
@@ -227,21 +227,21 @@ fn deny_read_preserves_the_sandbox_for_explicit_escalation_and_blocks_policy_byp
     assert_eq!(
         sandbox_permissions_preserving_denied_reads(
             SandboxPermissions::RequireEscalated,
-            &file_system_policy,
+            has_denied_reads,
         ),
         SandboxPermissions::UseDefault,
     );
     assert_eq!(
         sandbox_permissions_preserving_denied_reads(
             SandboxPermissions::WithAdditionalPermissions,
-            &file_system_policy,
+            has_denied_reads,
         ),
         SandboxPermissions::WithAdditionalPermissions,
     );
     assert_eq!(
         sandbox_permissions_preserving_denied_reads(
             SandboxPermissions::RequireEscalated,
-            &FileSystemSandboxPolicy::default(),
+            /*has_denied_reads*/ false,
         ),
         SandboxPermissions::RequireEscalated,
     );
@@ -252,7 +252,7 @@ fn deny_read_preserves_the_sandbox_for_explicit_escalation_and_blocks_policy_byp
                 bypass_sandbox: true,
                 proposed_execpolicy_amendment: None,
             },
-            &file_system_policy,
+            has_denied_reads,
             /*sandbox_unavailable_by_construction*/ false,
             /*already_approved*/ true,
         ),
@@ -525,7 +525,7 @@ fn approved_needs_approval_bypasses_sandbox_on_platform_without_sandbox_by_const
                 reason: None,
                 proposed_execpolicy_amendment: None,
             },
-            &FileSystemSandboxPolicy::default(),
+            /*has_denied_reads*/ false,
             /*sandbox_unavailable_by_construction*/ true,
             /*already_approved*/ true,
         ),
@@ -546,7 +546,7 @@ fn approved_needs_approval_keeps_sandbox_on_platform_expected_to_have_one() {
                 reason: None,
                 proposed_execpolicy_amendment: None,
             },
-            &FileSystemSandboxPolicy::default(),
+            /*has_denied_reads*/ false,
             /*sandbox_unavailable_by_construction*/ false,
             /*already_approved*/ true,
         ),
@@ -557,7 +557,7 @@ fn approved_needs_approval_keeps_sandbox_on_platform_expected_to_have_one() {
 
 #[test]
 fn by_construction_bypass_still_respects_denied_reads() {
-    // The by-construction bypass is gated behind unsandboxed_execution_allowed exactly like
+    // The by-construction bypass is gated behind the denied-read check exactly like
     // every other bypass: deny-read restrictions must survive.
     let file_system_policy = FileSystemSandboxPolicy::restricted(vec![FileSystemSandboxEntry {
         path: FileSystemPath::GlobPattern {
@@ -573,7 +573,7 @@ fn by_construction_bypass_still_respects_denied_reads() {
                 reason: None,
                 proposed_execpolicy_amendment: None,
             },
-            &file_system_policy,
+            file_system_policy.has_denied_read_restrictions(),
             /*sandbox_unavailable_by_construction*/ true,
             /*already_approved*/ true,
         ),
@@ -593,7 +593,7 @@ fn by_construction_flag_alone_does_not_bypass_without_approval() {
                 bypass_sandbox: false,
                 proposed_execpolicy_amendment: None,
             },
-            &FileSystemSandboxPolicy::default(),
+            /*has_denied_reads*/ false,
             /*sandbox_unavailable_by_construction*/ true,
             /*already_approved*/ false,
         ),
@@ -614,7 +614,7 @@ fn unapproved_request_on_sandboxless_platform_stays_fail_closed() {
                 reason: None,
                 proposed_execpolicy_amendment: None,
             },
-            &FileSystemSandboxPolicy::default(),
+            /*has_denied_reads*/ false,
             /*sandbox_unavailable_by_construction*/ true,
             /*already_approved*/ false,
         ),
@@ -635,7 +635,7 @@ fn linux_platform_keeps_sandboxed_first_attempt() {
                 reason: None,
                 proposed_execpolicy_amendment: None,
             },
-            &FileSystemSandboxPolicy::default(),
+            /*has_denied_reads*/ false,
             /*sandbox_unavailable_by_construction*/ false,
             /*already_approved*/ true,
         ),

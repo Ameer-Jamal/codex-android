@@ -905,3 +905,63 @@ ARM64 build on cookie 0.18.1 (RUSTSEC-2026-0594), etherparse 0.21.0
 (RUSTSEC-2026-0596), and url 2.5.8 (RUSTSEC-2026-0592). The dependency resolution
 workflow now requests patched versions 0.18.3, 0.21.1, and 2.5.9 respectively.
 The regenerated lockfile and security rerun are pending.
+
+## Upstream 0.175.0 candidate — preparation only, local conflict resolution
+
+Prepared `0.175.0-android.1` from official stable `rust-v0.175.0` (peeled commit
+`e238de1bcd1053af0d24da373a37391f5dd4df63`) over the previous fork head
+`0010263212`; the old upstream base is `3d86e43b075adeba2193ec5c22ac92f55afd82e6`
+(0.172.0). `android/upstream.json`, `codex-cli/package.json`, the workspace version
+and the README now name 0.175.0. This section records local, preliminary checks
+only; nothing here is release acceptance.
+
+Conflict resolution:
+
+- Launcher: both `bin/codex.js` and `bin/codex-android.js` remain. The Android
+  launcher keeps its embedded-server default, native-only platform check and
+  repeated-signal forwarding; upstream's Windows console-SIGINT branch and its
+  desktop-layout signal tests do not apply to the Android-only package. The
+  second-SIGTERM case stays covered by `launcher.test.mjs`.
+- `core/src/tools`: upstream replaced the policy argument of
+  `sandbox_override_for_first_attempt` with `has_denied_reads`. The Android
+  approved-NeedsApproval bypass (`sandbox_unavailable_by_construction`, a
+  compile-time `target_os = "android"` property) is retained after that guard, so
+  deny-read policies still keep the sandbox. Tests and apply_patch tests were
+  updated to the new signature; `unsandboxed_execution_allowed` no longer exists.
+- `app-server-daemon`: Android still never starts the managed updater; the check is
+  folded into upstream's new `update_policy::allowed` flow.
+- `request_processors*`: upstream's `apply_thread_view_settings` /
+  `thread_view_settings` path replaces the fork's older snapshot code; the
+  test-only `summary_to_thread` has no remaining callers upstream.
+- `memories/write` and `network-proxy` keep `codex-keyring-store` (the Android
+  lock fallback) next to upstream's new `codex-thread-context-ids` and
+  `codex-network-policy-types` dependencies.
+- Tests/snapshots: reconnect-failed and realtime voice tests take upstream. The 22
+  conflicted status snapshots take upstream's layout (no `/status` echo line) with
+  the fork's convention of the workspace version literal (`v0.175.0`); the other
+  snapshots that embed `v0.172.0` were moved to `v0.175.0`.
+- Generated schema: `app-server-exports-experimental.json.zst` is a generated
+  binary. The fork has no app-server-protocol changes against old upstream, so the
+  official 0.175.0 blob was taken verbatim (the stable blob already matched).
+- Deleted files: the four upstream release/V8 workflows remain removed
+  (resolved by the coordinator, as are `audit.toml` and `deny.toml`).
+
+Android OS/locking review: the lock inventory (`check_file_locks.py`) passes. A scan
+of upstream's 0.172.0→0.175.0 source delta found no new raw `File::try_lock`,
+`lock_shared`, `flock` or `fcntl` use. New `target_os = "linux"` code (Secret
+Service keyring reads, clipboard, voice sample-rate tweaks, sandbox launch) is
+compiled out on Android and falls back to the previous behavior. New dependencies
+(`hyper`/`hyper-util` in exec-server, `codex-thread-context-ids`) are included
+in the resolved graph.
+
+Local checks passed: 85 Python tests, 33 Node tests (one desktop-wrapper test
+skipped), Android file-lock inventory, TUI/core boundary, Cargo manifest checks,
+shell syntax, and the targeted diff whitespace check. Cargo resolved the
+workspace from the official lockfile seed with the existing targeted updates.
+The resolved graph uses the local Rama DNS adapter with Hickory 0.26.3,
+etherparse 0.21.1, and the existing V8 152.2.0 Android artifact pin.
+
+The native, security, Android ARM64 and exact-package emulator results are
+pending. This candidate has no physical-device or live sign-in evidence.
+The inherited crypto-bigint advisory requires a release decision for this
+candidate.

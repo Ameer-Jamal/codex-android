@@ -17,10 +17,15 @@ import test from "node:test";
 
 async function installWrapper(directory, executable) {
   const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
-  const target = `${arch}-${process.platform === "darwin" ? "apple-darwin" : "unknown-linux-musl"}`;
+  const platform = { darwin: "apple-darwin", win32: "pc-windows-msvc" };
+  const target = `${arch}-${platform[process.platform] ?? "unknown-linux-musl"}`;
   const bin = path.join(directory, "vendor", target, "bin");
   await mkdir(bin, { recursive: true });
-  await symlink(executable, path.join(bin, "codex"));
+  if (process.platform === "win32") {
+    await copyFile(executable, path.join(bin, "codex.exe"));
+  } else {
+    await symlink(executable, path.join(bin, "codex"));
+  }
   await mkdir(path.join(directory, "bin"));
   await writeFile(path.join(directory, "package.json"), '{"type":"module"}');
   const wrapper = path.join(directory, "bin", "codex.js");
