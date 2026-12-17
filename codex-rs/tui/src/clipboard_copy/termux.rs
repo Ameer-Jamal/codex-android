@@ -18,7 +18,8 @@ use std::time::Instant;
 
 const PROGRAM: &str = "termux-clipboard-set";
 /// Bounds the bridge so a missing Termux:API app cannot occupy the copy worker indefinitely.
-const TIMEOUT: Duration = Duration::from_secs(/*secs*/ 5);
+// A cold Termux:API broadcast can take over five seconds on a busy emulator.
+const TIMEOUT: Duration = Duration::from_secs(/*secs*/ 30);
 const RECOVERY_HINT: &str = "use /export and choose \"Save to file\" instead";
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
