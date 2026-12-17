@@ -192,6 +192,80 @@ fn headings() {
 }
 
 #[test]
+fn compact_layout_headings_are_upright_and_keep_explicit_emphasis() {
+    set_syntax_theme(syntect::highlighting::Theme::default());
+    super::set_compact_layout(/*enabled*/ true);
+    let md = "# Heading 1\n### Heading 3\n#### Heading *4*\n###### Heading 6\n";
+    let text = render_markdown_text(md);
+    super::set_compact_layout(/*enabled*/ false);
+    let expected = Text::from_iter([
+        Line::from_iter(["# ".bold().underlined(), "Heading 1".bold().underlined()]),
+        Line::default(),
+        Line::from_iter(["### ".bold(), "Heading 3".bold()]),
+        Line::default(),
+        Line::from_iter(["#### ".bold(), "Heading ".bold(), "4".bold().italic()]),
+        Line::default(),
+        Line::from_iter(["###### ".bold(), "Heading 6".bold()]),
+    ]);
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn compact_layout_stacks_three_column_tables_only_when_narrow() {
+    let three = "| Name | Status | Owner |\n|---|---|---|\n| api | ok | team |\n";
+    let two = "| Name | Status |\n|---|---|\n| api | ok |\n";
+    let is_grid = |md: &str, width: usize| {
+        plain_lines(&render_markdown_text_with_width(md, Some(width)))
+            .iter()
+            .any(|line| line.contains('━'))
+    };
+
+    // Desktop keeps the grid at every width these compact tables fit.
+    assert!(is_grid(three, /*width*/ 40));
+    super::set_compact_layout(/*enabled*/ true);
+    let narrow_three = is_grid(three, /*width*/ 40);
+    let wide_three = is_grid(three, /*width*/ 80);
+    let narrow_two = is_grid(two, /*width*/ 40);
+    let stacked = plain_lines(&render_markdown_text_with_width(three, Some(/*width*/ 40)));
+    super::set_compact_layout(/*enabled*/ false);
+
+    assert_eq!((narrow_three, wide_three, narrow_two), (false, true, true));
+    assert!(
+        stacked
+            .iter()
+            .any(|line| line.contains("Owner") && line.contains("team"))
+    );
+}
+
+#[test]
+fn stacks_narrow_table_requires_compact_layout_three_columns_and_narrow_width() {
+    use super::stacks_narrow_table;
+    assert!(stacks_narrow_table(
+        /*compact*/ true,
+        /*column_count*/ 3,
+        Some(59)
+    ));
+    assert!(!stacks_narrow_table(
+        /*compact*/ true,
+        /*column_count*/ 3,
+        Some(60)
+    ));
+    assert!(!stacks_narrow_table(
+        /*compact*/ true,
+        /*column_count*/ 2,
+        Some(30)
+    ));
+    assert!(!stacks_narrow_table(
+        /*compact*/ true, /*column_count*/ 3, None
+    ));
+    assert!(!stacks_narrow_table(
+        /*compact*/ false,
+        /*column_count*/ 5,
+        Some(30)
+    ));
+}
+
+#[test]
 fn blockquote_single() {
     set_syntax_theme(syntect::highlighting::Theme::default());
     let text = render_markdown_text("> Blockquote");
@@ -808,7 +882,7 @@ fn inline_code_and_file_paths_follow_syntax_theme() {
             }
         };
         crate::terminal_palette::with_test_default_colors(colors, || {
-            let styles = MarkdownStyles::for_theme(&theme);
+            let styles = MarkdownStyles::for_theme(&theme, /*upright_headings*/ false);
             let code_style = styles.code;
             let parser = pulldown_cmark::Parser::new(markdown).into_offset_iter();
             let mut writer = super::Writer::new(

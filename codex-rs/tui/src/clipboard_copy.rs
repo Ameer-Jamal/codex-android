@@ -14,6 +14,11 @@
 //! so the copy worker can retain it for the lifetime of the TUI. On other platforms the lease
 //! is always `None`.
 //!
+//! Android has no native clipboard API in the TUI, so the optional Termux:API
+//! `termux-clipboard-set` bridge stands in for it. Local Android sessions do not
+//! fall back to OSC 52 because terminal support for it is unverified; a missing bridge
+//! reports how to install it or save the chat with `/export`.
+//!
 //! Empty selections fail without modifying a clipboard.
 //! Markdown copies also offer HTML on the native clipboard. Terminal and WSL
 //! fallbacks retain the original text. Terminal writes are unacknowledged requests,
@@ -21,6 +26,8 @@
 //! Image paste lives in `clipboard_paste`.
 
 pub(crate) mod primary;
+#[cfg(any(target_os = "android", all(test, unix)))]
+mod termux;
 pub(crate) mod worker;
 mod wsl;
 
@@ -123,10 +130,9 @@ fn copy_to_clipboard(
             arboard_copy(clipboard, text, html)
         }
     };
+    // Termux:API accepts plain text only; terminal fallbacks also retain the original text.
     #[cfg(target_os = "android")]
-    let native_copy = |_text: &str, _html: Option<&str>| {
-        Err("native clipboard unavailable on Android".to_string())
-    };
+    let native_copy = |text: &str, _html: Option<&str>| termux::copy(text).map(|()| None);
     // Decide before propagating setup success or failure: either result could otherwise
     // start a native write or fallback long after the user abandoned this request.
     begin_delivery()?;
@@ -187,6 +193,7 @@ impl CopyEnvironment {
                 ..
             } => native_for_large_copies && text.len() > OSC52_MAX_RAW_BYTES,
             ClipboardCopyMode::FallbackOsc52
+            | ClipboardCopyMode::NativeOnly
             | ClipboardCopyMode::Osc52
             | ClipboardCopyMode::ClientBuffer => true,
         }
@@ -266,10 +273,16 @@ fn copy_to_clipboard_with(
     // race with arboard reusing its ownership window and clear the new native data.
     // Persistent multiplexer sessions may gain remote clients after Codex starts, so still
     // forward even when no SSH variables were inherited or native copying succeeded.
-    let terminal_result =
-        (environment.terminal_copy != ClipboardCopyMode::FallbackOsc52).then(terminal_copy);
+    let terminal_result = (!matches!(
+        environment.terminal_copy,
+        ClipboardCopyMode::FallbackOsc52 | ClipboardCopyMode::NativeOnly
+    ))
+    .then(terminal_copy);
     match native_result {
         Ok(lease) => Ok(CopyOutcome::Copied(lease)),
+        Err(native_error) if environment.terminal_copy == ClipboardCopyMode::NativeOnly => {
+            Err(native_error)
+        }
         Err(native_error) => terminal_result
             .unwrap_or_else(terminal_copy)
             .map(|()| CopyOutcome::Unconfirmed(None))
@@ -859,6 +872,44 @@ mod tests {
         assert_eq!(osc_calls.get(), 1);
         assert_eq!(native_calls.get(), 1);
         assert_eq!(wsl_calls.get(), 0);
+    }
+
+    #[test]
+    fn native_only_confirms_bridge_success_and_reports_failure_without_osc52() {
+        let environment = CopyEnvironment {
+            terminal_copy: ClipboardCopyMode::NativeOnly,
+            ..local_environment()
+        };
+        let copied = copy_to_clipboard_with(
+            "**hello**",
+            CopyFormat::Markdown,
+            environment,
+            |_| panic!("no client buffer without a multiplexer"),
+            |_| panic!("unverified OSC 52 must not be attempted"),
+            |text, _| {
+                assert_eq!(text, "**hello**");
+                Ok(None)
+            },
+            |_| panic!("not a WSL session"),
+        );
+        assert!(matches!(copied, Ok(CopyOutcome::Copied(None))));
+
+        let failed = copy_to_clipboard_with(
+            "hello",
+            CopyFormat::PlainText,
+            environment,
+            |_| panic!("no client buffer without a multiplexer"),
+            |_| panic!("unverified OSC 52 must not be attempted"),
+            |_, _| Err("Termux:API clipboard bridge not found; use /export".into()),
+            |_| panic!("not a WSL session"),
+        );
+        let Err(error) = failed else {
+            panic!("expected bridge error");
+        };
+        assert_eq!(
+            error,
+            "native clipboard: Termux:API clipboard bridge not found; use /export"
+        );
     }
 
     #[test]

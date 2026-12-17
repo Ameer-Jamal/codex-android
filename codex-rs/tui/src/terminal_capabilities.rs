@@ -187,6 +187,8 @@ pub(crate) fn scrollback_strategy(terminal: &TerminalInfo) -> ScrollbackStrategy
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ClipboardCopyMode {
     FallbackOsc52,
+    /// No terminal clipboard is known to work, so report native failures directly.
+    NativeOnly,
     Osc52,
     ClientBuffer,
     /// The native clipboard may belong to a private desktop.
@@ -200,6 +202,9 @@ impl ClipboardCopyMode {
     pub(crate) fn for_terminal(terminal: TerminalName) -> Self {
         if terminal == TerminalName::Rex {
             Self::Osc52
+        } else if cfg!(target_os = "android") {
+            // Termux OSC 52 support is unverified; Android uses the Termux:API bridge instead.
+            Self::NativeOnly
         } else {
             Self::FallbackOsc52
         }
