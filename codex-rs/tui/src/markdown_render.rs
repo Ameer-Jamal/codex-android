@@ -157,6 +157,40 @@ const TABLE_COLUMN_GAP: usize = 2;
 const TABLE_CELL_PADDING: usize = 1;
 const TABLE_HEADER_SEPARATOR_CHAR: char = '━';
 const TABLE_BODY_SEPARATOR_CHAR: char = '─';
+/// Below this terminal width, compact layouts render tables with three or more columns as
+/// key/value records instead of a grid whose cells wrap into tall slivers.
+const COMPACT_STACKED_TABLE_MAX_WIDTH: usize = 60;
+const COMPACT_STACKED_TABLE_MIN_COLUMNS: usize = 3;
+
+#[cfg(test)]
+thread_local! {
+    static COMPACT_LAYOUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Android terminals such as Termux are typically phone-sized and often render italics poorly,
+/// so headings stay upright and wide tables stack earlier. Tests opt in explicitly.
+fn compact_layout() -> bool {
+    #[cfg(test)]
+    {
+        COMPACT_LAYOUT.get()
+    }
+    #[cfg(not(test))]
+    {
+        cfg!(target_os = "android")
+    }
+}
+
+#[cfg(test)]
+fn set_compact_layout(enabled: bool) {
+    COMPACT_LAYOUT.set(enabled);
+}
+
+/// Whether a compact layout should skip the grid for a table at `wrap_width`.
+fn stacks_narrow_table(compact: bool, column_count: usize, wrap_width: Option<usize>) -> bool {
+    compact
+        && column_count >= COMPACT_STACKED_TABLE_MIN_COLUMNS
+        && wrap_width.is_some_and(|width| width < COMPACT_STACKED_TABLE_MAX_WIDTH)
+}
 
 struct MarkdownStyles {
     h1: Style,
@@ -177,29 +211,37 @@ struct MarkdownStyles {
 
 impl Default for MarkdownStyles {
     fn default() -> Self {
-        with_syntax_theme(Self::for_theme)
+        let upright_headings = compact_layout();
+        with_syntax_theme(|theme| Self::for_theme(theme, upright_headings))
     }
 }
 
 impl MarkdownStyles {
-    fn for_theme(theme: &syntect::highlighting::Theme) -> Self {
+    fn for_theme(theme: &syntect::highlighting::Theme, upright_headings: bool) -> Self {
         let highlighter = syntect::highlighting::Highlighter::new(theme);
         let color = |scopes: &[&str]| foreground_color_for_scopes(&highlighter, scopes);
         let foreground = |scopes: &[&str]| Style {
             fg: color(scopes).map(|c| crate::style::readable_color_on(c, /*background*/ None)),
             ..Style::default()
         };
+        // Upright headings keep emphasis with bold; `#` markers still show the level.
+        let minor_heading = |scopes: &[&str]| {
+            let style = foreground(scopes);
+            if upright_headings {
+                style.bold()
+            } else {
+                style.italic()
+            }
+        };
         Self {
             h1: foreground(&["markup.heading.1.markdown", "markup.heading.markdown"])
                 .bold()
                 .underlined(),
             h2: foreground(&["markup.heading.2.markdown", "markup.heading.markdown"]).bold(),
-            h3: foreground(&["markup.heading.3.markdown", "markup.heading.markdown"])
-                .bold()
-                .italic(),
-            h4: foreground(&["markup.heading.4.markdown", "markup.heading.markdown"]).italic(),
-            h5: foreground(&["markup.heading.5.markdown", "markup.heading.markdown"]).italic(),
-            h6: foreground(&["markup.heading.6.markdown", "markup.heading.markdown"]).italic(),
+            h3: minor_heading(&["markup.heading.3.markdown", "markup.heading.markdown"]).bold(),
+            h4: minor_heading(&["markup.heading.4.markdown", "markup.heading.markdown"]),
+            h5: minor_heading(&["markup.heading.5.markdown", "markup.heading.markdown"]),
+            h6: minor_heading(&["markup.heading.6.markdown", "markup.heading.markdown"]),
             code: Style::new()
                 .fg(color(crate::render::highlight::INLINE_CODE_SCOPES)
                     .unwrap_or_else(accent_color)),
@@ -1648,7 +1690,10 @@ impl<'a, 'policy> Writer<'a, 'policy> {
             };
         };
 
-        if table_key_value::should_render_records(&rows, &column_widths, &metrics) {
+        if (!rows.is_empty()
+            && stacks_narrow_table(compact_layout(), column_count, self.wrap_width))
+            || table_key_value::should_render_records(&rows, &column_widths, &metrics)
+        {
             return RenderedTableLines {
                 table_lines: table_key_value::render_records(
                     &header,

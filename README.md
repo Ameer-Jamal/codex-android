@@ -82,6 +82,16 @@ Codex can read and edit files and run commands. Review its proposed changes and
 command approvals. Android does not offer the same filesystem sandbox as desktop
 platforms; use projects you trust and keep approvals enabled.
 
+### Copy to the Android clipboard
+
+Run `/copy` to copy the latest reply or select a code block or quote from it.
+To copy the whole visible conversation, run `/export` and choose **Copy to
+clipboard**.
+
+Clipboard copies require the Termux:API app from the same source as Termux and
+the `termux-api` package installed with `pkg install termux-api`. You can also
+use `/export` and choose **Save to file**.
+
 ### Sign in
 
 Device-code login lets you sign in through a browser without a local callback:
