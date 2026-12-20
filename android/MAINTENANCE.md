@@ -443,3 +443,13 @@ The Android 17 acceptance suite must exercise synthetic credential save,
 replacement, status and logout through the actual packaged native binary.
 Browser/device-code host fixtures supplement this; they do not prove Android
 browser interaction. Record physical-phone login separately before claiming it.
+
+## Low-usage releases
+
+Use a clean checkout of the exact merged main commit on the Mac with GitHub CLI access, Python 3.11+, npm and the Android SDK. Run `python3 android/ship.py --sha "$(git rev-parse HEAD)"` to wait for both main workflows and test their package. Add `--publish` only for an explicitly authorized release. The script waits locally without a model and verifies npm latest, the GitHub tag and both asset digests.
+
+Keep the same SHA when resuming. Inspect `~/.codex/codex-android-release/ship/<sha>.json`. Once a dispatch is recorded, the runner only reconciles that publication. If the mirror fails, inspect the original workflow and npm before using the existing mirror recovery procedure. Never delete state to retry an uncertain publication.
+
+The API 37 candidate upgrade test uses the disposable Codex_Android_Test_API37 AVD. It resets Termux there, installs the pinned Termux:API companion and tests a local two-turn response fixture without an account. It checks real pasted text for the latest reply and Markdown conversation, and saves screenshots for visual review. The personal AVD is separate. Screenshots alone do not certify font quality.
+
+GitHub Actions runs the offline runner and clipboard tests through Python unittest discovery. Keep emulator and publication credentials off untrusted PR runners. For long tasks, use a single completion notification and consult only the failed step and its report.
