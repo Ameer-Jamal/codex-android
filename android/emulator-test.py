@@ -13,6 +13,7 @@ from emulator_support import (
     acknowledge_terminal_probe,
     ensure_emulator,
     official_termux,
+    official_api,
     run,
     wait_for_termux,
 )
@@ -62,6 +63,10 @@ def execute(args, adb):
             cache.mkdir(parents=True, exist_ok=True)
             apk = args.termux_apk or official_termux(cache)
             run(adb, args.serial, "install", "-r", str(apk.resolve()), timeout=240)
+        clipboard = args.api == 37 and args.package and args.upgrade_from
+        if clipboard:
+            cache = Path.home() / ".codex/codex-android-release/emulator"
+            run(adb, args.serial, "install", "-r", str(official_api(cache)), timeout=240)
         run(adb, args.serial, "logcat", "-c")
         run(adb, args.serial, "shell", "mkdir", "-p", staging)
         run(
@@ -180,6 +185,15 @@ def execute(args, adb):
                 ):
                     print("FAIL: suite exited 0 without upgrade evidence")
                     code = 1
+                if code == 0 and clipboard:
+                    from argparse import Namespace
+                    import clipboard_e2e
+
+                    # The serial lock is already held by this suite.
+                    code = clipboard_e2e.execute(Namespace(
+                        serial=args.serial, version=args.version, reports=args.reports,
+                        startup_wait=20, render_wait=4, clipboard_wait=32, timeout=120,
+                    ), adb)
                 print(f"{'PASS' if code == 0 else 'FAIL'}: {report}")
                 return 0 if code == 0 else 1
             time.sleep(5)

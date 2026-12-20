@@ -29,8 +29,11 @@ apt_options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::http
 apt-get "${apt_options[@]}" update
 # Match the README: upgrade the old APK bootstrap before installing current Node.
 # Otherwise Node can link against symbols absent from the bootstrap's libc++.
-apt-get "${apt_options[@]}" upgrade -y
-apt-get "${apt_options[@]}" install -y nodejs-lts
+apt-get "${apt_options[@]}" full-upgrade -y
+apt-get "${apt_options[@]}" install -y openssl nodejs-lts
+if [[ $(getprop ro.build.version.sdk) == 37 && -n ${5:-} ]]; then
+  apt-get "${apt_options[@]}" install -y termux-api
+fi
 node --version
 if [[ -n ${3:-} ]]; then
   npm install -g "npm@$3"

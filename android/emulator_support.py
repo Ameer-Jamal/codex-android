@@ -142,13 +142,24 @@ def wait_for_boot(adb, serial, process, logs, api):
     raise ValueError(f"Emulator boot timed out; see {logs}")
 
 
+def official_api(cache):
+    return pinned_apk(
+        cache / "termux-api-0.54.1.apk",
+        "https://github.com/termux/termux-api/releases/download/v0.54.1/termux-api-app_v0.54.1%2Bgithub.debug.apk",
+        "9e94ee452f9483ac80bfce2556b54645255a3809455ca044dc98221003be452e",
+    )
+
+
 def official_termux(cache):
-    apk = cache / "termux-arm64.apk"
+    return pinned_apk(cache / "termux-arm64.apk", TERMUX_URL, TERMUX_SHA256)
+
+
+def pinned_apk(apk, url, expected):
     if not apk.exists():
-        print("Downloading pinned official ARM64 Termux APK...", flush=True)
+        print(f"Downloading pinned {apk.name}...", flush=True)
         partial = apk.with_suffix(".partial")
         with (
-            urllib.request.urlopen(TERMUX_URL, timeout=60) as response,
+            urllib.request.urlopen(url, timeout=60) as response,
             partial.open("wb") as output,
         ):
             while chunk := response.read(1024 * 1024):
@@ -156,7 +167,7 @@ def official_termux(cache):
         partial.replace(apk)
     with apk.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    if digest != TERMUX_SHA256:
+    if digest != expected:
         raise ValueError(f"Termux APK checksum mismatch: {apk}; remove it and retry")
     return apk
 
